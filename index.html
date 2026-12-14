@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>라디안 눈으로 보기</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fb;color:#1c2434;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;line-height:1.6}
+header{text-align:center;padding:18px 16px 6px}
+h1{margin:0;font-size:1.6rem}
+header p{margin:4px 0;color:#667}
+nav{display:flex;justify-content:center;gap:8px;padding:8px;flex-wrap:wrap}
+button{font:inherit;border:1px solid #c8d0e0;background:#fff;color:#1c2434;border-radius:10px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:#2f6bff}
+button.on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+main{max-width:1000px;margin:0 auto;padding:8px 16px 32px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px #0001}
+canvas{width:100%;aspect-ratio:1;display:block;touch-action:none}
+.panel{display:none}.panel.on{display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.big{font-size:1.5rem;font-weight:700;color:#2f6bff}
+.box{background:#eef3ff;border-radius:12px;padding:10px 14px;margin:10px 0}
+input[type=range]{width:100%}
+h2{font-size:1.15rem;margin:0 0 8px}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#choices button{font-size:1.15rem;padding:12px}
+#choices button.right{background:#17915a;color:#fff}
+#choices button.wrong{background:#d64545;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>📐 라디안, 눈으로 이해하기</h1>
+  <p>반지름을 구부려 원 위에 올려 봅시다</p>
+</header>
+<nav id="tabs">
+  <button class="on" data-t="0">① 반지름 감기</button>
+  <button data-t="1">② 각도 탐색</button>
+  <button data-t="2">③ 확인 퀴즈</button>
+</nav>
+<main>
+  <div class="card"><canvas id="cv" aria-label="원과 각을 나타낸 그림"></canvas></div>
+  <div class="card">
+    <section class="panel on">
+      <h2>반지름 몇 개를 감을 수 있을까?</h2>
+      <p>반지름과 <b>똑같은 길이의 끈</b>을 원 둘레에 감습니다. 끈 1개가 만드는 중심각이 <b>1 라디안</b>입니다.</p>
+      <div class="row">
+        <button id="one">＋1개 감기</button>
+        <button id="half">반 바퀴</button>
+        <button id="full">한 바퀴</button>
+        <button id="reset">처음으로</button>
+      </div>
+      <div class="box">
+        감은 길이: 반지름의 <span class="big" id="cnt">0.00</span> 배<br>
+        중심각: <span class="big" id="ang">0.00 rad</span> ≈ <span id="angd">0.0°</span>
+      </div>
+      <div class="box" id="msg"></div>
+    </section>
+    <section class="panel">
+      <h2>점을 끌어 각을 바꿔 보세요</h2>
+      <label>각의 크기<input type="range" id="th" min="0" max="360" step="1" value="60"></label>
+      <label>반지름 r = <b id="rv">5</b><input type="range" id="rr" min="2" max="8" step="1" value="5"></label>
+      <div class="row" id="presets"></div>
+      <div class="box">
+        <div class="big" id="val"></div>
+        <div id="calc"></div>
+      </div>
+      <div class="box">💡 <b>반지름을 바꿔 보세요.</b> 호의 길이 l은 변하지만 <b>l ÷ r</b>은 변하지 않습니다. 그래서 라디안으로 각을 잴 수 있습니다.</div>
+    </section>
+    <section class="panel">
+      <h2>확인 퀴즈 (10문제)</h2>
+      <p id="qinfo"></p>
+      <div class="big" id="q"></div>
+      <div class="row"></div>
+      <div id="choices"></div>
+      <div class="box" id="fb">답을 골라 보세요.</div>
+      <button id="next">다음 문제</button>
+    </section>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),g=cv.getContext('2d');
+const TAU=Math.PI*2, COL=['#e5484d','#f08c00','#c9a400','#2b9a4a','#1496a8','#3b5bdb','#8e44ad'];
+let tab=0, wound=0, target=0, last=null;
+let theta=Math.PI/3, radius=5;
+let W=500,cx,cy,R;
+
+function resize(){
+  const d=window.devicePixelRatio||1;
+  W=cv.clientWidth; cv.width=cv.height=W*d; g.setTransform(d,0,0,d,0,0);
+  cx=cy=W/2; draw();
+}
+const P=(a,r=R)=>[cx+r*Math.cos(a),cy-r*Math.sin(a)];
+function line(a,b,c,w=2){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
+function arc(r,a0,a1,c,w){g.strokeStyle=c;g.lineWidth=w;g.lineCap='butt';g.beginPath();g.arc(cx,cy,r,-a0,-a1,true);g.stroke()}
+function text(s,p,c='#1c2434',size=15){g.fillStyle=c;g.font=`bold ${size}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,...p)}
+function dot(p,c,r=6){g.fillStyle=c;g.beginPath();g.arc(...p,r,0,TAU);g.fill()}
+function base(){
+  g.clearRect(0,0,W,W);
+  line([cx-R-18,cy],[cx+R+18,cy],'#dde',1);line([cx,cy-R-18],[cx,cy+R+18],'#dde',1);
+  arc(R,0,TAU,'#aab3c5',2);dot([cx,cy],'#1c2434',4);
+}
+function sector(a){
+  if(a<=0)return;
+  g.fillStyle='#2f6bff1f';g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,R,0,-a,true);g.fill();
+}
+
+/* ① 끈 감기: 감긴 부분은 호, 남은 부분은 접선 방향의 곧은 끈 */
+function drawWind(){
+  R=W*0.29; base();
+  const full=Math.floor(wound+1e-9), frac=wound-full;
+  sector(wound>=TAU-1e-6?TAU:full);
+  line([cx,cy],P(0),'#1c2434',3);
+  text('반지름 r',[cx+R/2,cy+16]);
+  for(let i=0;i<full;i++){
+    arc(R,i,i+1,COL[i],7);
+    line([cx,cy],P(i+1),COL[i],1.5);
+    text(`${i+1} rad`,P(i+1,R+28),COL[i]);
+  }
+  if(frac>1e-6){
+    arc(R,full,wound,COL[full],7);
+    if(wound<target){ // 감는 중에만 남은 끈을 표시
+      const [x,y]=P(wound), rest=R*(Math.min(1,TAU-full)-frac);
+      line([x,y],[x-rest*Math.sin(wound),y-rest*Math.cos(wound)],COL[full],5);
+    }
+  }
+  if(wound>=Math.PI-1e-6){dot(P(Math.PI),'#000');text('π (180°)',[cx-R+38,cy+18])}
+  $('cnt').textContent=wound.toFixed(2);
+  $('ang').textContent=wound.toFixed(2)+' rad';
+  $('angd').textContent=(wound*180/Math.PI).toFixed(1)+'°';
+  let m='버튼을 눌러 첫 번째 끈을 감아 보세요. 몇 도쯤 될지 먼저 예상해 보세요!';
+  if(wound>=1) m='1 rad ≈ 57.3°. 호의 길이가 반지름과 같을 때의 중심각입니다.';
+  if(wound>=2) m='끈이 2개면 호의 길이도, 중심각도 2배입니다.';
+  if(wound>=3) m='끈 3개로는 반 바퀴에 조금 모자랍니다.';
+  if(Math.abs(wound-Math.PI)<.001) m='<b>반 바퀴 = 반지름의 약 3.14배</b><br>그래서 180° = π rad';
+  else if(wound>Math.PI) m='반 바퀴(π)를 지났습니다. 한 바퀴까지는 몇 개일까요?';
+  if(wound>=TAU-.001) m='<b>한 바퀴 = 반지름의 약 6.28배 = 2π</b><br>둘레 2πr을 r로 나눈 값이므로 360° = 2π rad';
+  if($('msg').innerHTML!==m)$('msg').innerHTML=m;
+}
+function tick(now){
+  const dt=last===null?0:Math.min(.05,(now-last)/1000); last=now;
+  if(wound<target){
+    wound=Math.min(target,wound+dt*0.8);
+    if(tab===0)drawWind();
+    requestAnimationFrame(tick);
+  }else last=null;
+}
+function go(t){const run=wound<target;target=Math.min(TAU,t);if(wound>target)wound=0;if(!run){last=null;requestAnimationFrame(tick)}}
+$('one').onclick=()=>go(Math.min(TAU,Math.floor(Math.max(wound,target)+1e-9)+1));
+$('half').onclick=()=>go(Math.PI);
+$('full').onclick=()=>go(TAU);
+$('reset').onclick=()=>{wound=target=0;draw()};
+
+/* ② 탐색 */
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function piStr(deg){
+  if(deg===0)return '0';
+  const d=gcd(deg,180),n=deg/d,m=180/d;
+  return (n===1?'':n)+'π'+(m===1?'':'/'+m);
+}
+function drawExplore(){
+  R=W*(0.15+radius*0.028); base(); sector(theta);
+  line([cx,cy],P(0),'#1c2434',3);line([cx,cy],P(theta),'#2f6bff',3);
+  arc(R,0,theta,'#e5484d',7);
+  if(theta>0){arc(R*.22,0,theta,'#2f6bff',2);text('θ',P(theta/2,R*.33),'#2f6bff',18)}
+  for(let i=1;i<=theta/1+1e-6;i++){dot(P(i),'#fff',5);dot(P(i),'#e5484d',3)}
+  dot(P(theta),'#2f6bff',11);
+  text(`r = ${radius}`,[cx+R/2,cy+16]);
+  if(theta>.2)text('호 l',P(theta/2,R+24),'#e5484d');
+  const deg=Math.round(theta*180/Math.PI), exact=Math.abs(theta*180/Math.PI-deg)<1e-6;
+  $('val').textContent=exact?`${deg}° = ${piStr(deg)} rad`:`${(theta*180/Math.PI).toFixed(1)}° = ${theta.toFixed(2)} rad`;
+  const l=radius*theta;
+  $('calc').innerHTML=`θ ≈ ${theta.toFixed(3)} rad<br>호의 길이 l = rθ ≈ ${l.toFixed(2)}<br>l ÷ r ≈ <b>${(l/radius).toFixed(3)}</b><br>부채꼴 넓이 S = ½r²θ ≈ ${(radius*radius*theta/2).toFixed(2)}`;
+  $('th').value=deg;$('rv').textContent=radius;
+}
+$('th').oninput=e=>{theta=e.target.value*Math.PI/180;draw()};
+$('rr').oninput=e=>{radius=+e.target.value;draw()};
+[30,45,60,90,180,270,360].forEach(d=>{
+  const b=document.createElement('button');b.textContent=d+'°';
+  b.onclick=()=>{theta=d*Math.PI/180;draw()};$('presets').appendChild(b);
+});
+const one=document.createElement('button');one.textContent='1 rad';one.onclick=()=>{theta=1;draw()};$('presets').appendChild(one);
+let drag=false;
+function move(e){
+  const b=cv.getBoundingClientRect();
+  let a=Math.atan2(cy-(e.clientY-b.top),e.clientX-b.left-cx);if(a<0)a+=TAU;
+  if(theta>TAU*.75&&a<TAU*.25)a=TAU;else if(theta<TAU*.25&&a>TAU*.75)a=0;
+  theta=Math.round(a*180/Math.PI)*Math.PI/180;draw();
+}
+cv.onpointerdown=e=>{if(tab!==1)return;drag=true;cv.setPointerCapture(e.pointerId);move(e)};
+cv.onpointermove=e=>{if(drag)move(e)};
+cv.onpointerup=cv.onpointercancel=()=>drag=false;
+
+/* ③ 퀴즈 */
+const DEGS=[30,45,60,90,120,135,150,180,210,225,240,270,300,315,330,360];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let order,n,score,cur,answered;
+function start(){order=shuffle([...DEGS]).slice(0,10);n=0;score=0;ask()}
+function ask(){
+  const d=order[n],toRad=Math.random()<.5;answered=false;
+  const f=x=>toRad?piStr(x)+' rad':x+'°';
+  cur={d,toRad,ans:f(d)};
+  const opts=shuffle([d,...shuffle(DEGS.filter(x=>x!==d)).slice(0,3)]);
+  $('qinfo').textContent=`문제 ${n+1} / 10  ·  맞힌 수 ${score}`;
+  $('q').textContent=toRad?`${d}° 는 몇 라디안?`:`${piStr(d)} rad 는 몇 도?`;
+  $('fb').textContent='답을 골라 보세요.';$('next').style.display='none';
+  $('choices').innerHTML='';
+  opts.forEach(x=>{
+    const b=document.createElement('button');b.textContent=f(x);
+    b.onclick=()=>pick(b);$('choices').appendChild(b);
+  });
+  draw();
+}
+function pick(b){
+  if(answered)return;answered=true;
+  const ok=b.textContent===cur.ans;if(ok)score++;else b.classList.add('wrong');
+  [...$('choices').children].forEach(c=>{if(c.textContent===cur.ans)c.classList.add('right')});
+  const step=cur.toRad?`${cur.d} × π/180 = ${piStr(cur.d)}`:`${piStr(cur.d)} × 180/π = ${cur.d}°`;
+  $('fb').innerHTML=`<b>${ok?'정답입니다! 🎉':'아쉬워요.'}</b><br>${step}`;
+  $('qinfo').textContent=`문제 ${n+1} / 10  ·  맞힌 수 ${score}`;
+  $('next').textContent=n===9?'결과 보기':'다음 문제';$('next').style.display='';
+  draw();
+}
+$('next').onclick=()=>{
+  if(n===10){start();return}
+  n++;
+  if(n<10){ask();return}
+  $('q').textContent=`결과: 10문제 중 ${score}개 정답`;$('qinfo').textContent='';
+  $('choices').innerHTML='';$('fb').textContent='틀린 각은 ② 각도 탐색에서 다시 확인해 보세요.';
+  $('next').textContent='다시 풀기';
+};
+function drawQuiz(){
+  R=W*.36;base();
+  const a=cur.d*Math.PI/180;sector(a);
+  line([cx,cy],P(0),'#1c2434',3);line([cx,cy],P(a),'#2f6bff',3);arc(R,0,a,'#e5484d',7);
+  const label=answered?`${cur.d}° = ${piStr(cur.d)}`:(cur.toRad?cur.d+'°':piStr(cur.d));
+  text(label,[cx,cy+R*.45],'#2f6bff',22);
+}
+
+function draw(){[drawWind,drawExplore,drawQuiz][tab]()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  tab=+b.dataset.t;
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.panel').forEach((p,i)=>p.classList.toggle('on',i===tab));
+  cv.style.cursor=tab===1?'pointer':'default';
+  draw();
+});
+order=shuffle([...DEGS]).slice(0,10);n=0;score=0;
+W=cv.clientWidth||500;cx=cy=W/2;R=W*.3;
+ask();
+window.addEventListener('resize',resize);resize();
+</script>
+</body>
+</html>
